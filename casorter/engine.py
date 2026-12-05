@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -119,8 +120,19 @@ class OCREngine:
                 os.environ["PADDLE_PDX_LOCAL_FONT_FILE_PATH"] = f
                 return
 
+    @staticmethod
+    def _frozen_site_fix() -> None:
+        """Paddle 3.0 (Intel Macs) builds a path from site.USER_SITE at import; inside the bundled
+        app that is None and Paddle crashes ('sequence item 0: expected str ... NoneType')."""
+        if getattr(sys, "frozen", False):
+            import site
+
+            if getattr(site, "USER_SITE", None) is None:
+                site.USER_SITE = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+
     def _try_paddle(self) -> None:
         try:
+            self._frozen_site_fix()
             self._local_font()
             os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
             from paddleocr import PaddleOCR  # type: ignore
