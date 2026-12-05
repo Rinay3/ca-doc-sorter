@@ -150,7 +150,10 @@ class OCREngine:
                 self._paddle = PaddleOCR(lang="en", use_angle_cls=True, show_log=False)
             self.name = f"PaddleOCR {getattr(paddleocr, '__version__', '?')}"
         except Exception as exc:  # pragma: no cover - depends on platform wheels
-            self.errors["paddleocr"] = f"{type(exc).__name__}: {exc}"
+            import traceback
+
+            tb = " | ".join(l.strip() for l in traceback.format_exc().splitlines()[-12:])
+            self.errors["paddleocr"] = f"{type(exc).__name__}: {exc} [trace: {tb[-1400:]}]"
             log.warning("PaddleOCR unavailable (%s); trying Tesseract.", exc)
             self._paddle = None
 
