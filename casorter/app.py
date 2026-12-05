@@ -149,6 +149,8 @@ def selftest(require_laya: bool = False, report_path: str = "") -> int:
         ocr = cs.OCREngine()
         text = ocr.image_to_text(samples.text_image())
         report["ocr"] = {"engine": ocr.name, "read": text.strip()[:80], "ok": "INVOICE" in text.upper()}
+        if ocr.errors:
+            report["ocr"]["fallback_from"] = ocr.errors
         ok &= report["ocr"]["ok"]
     except Exception as exc:
         report["ocr"] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
@@ -156,7 +158,11 @@ def selftest(require_laya: bool = False, report_path: str = "") -> int:
         ocr = None
     try:
         backend = load_backend(config.load().get("laya", "auto"))
+        from .laya import LAST_ERRORS
+
         report["laya"] = {"backend": describe(backend), "ok": backend is not None}
+        if LAST_ERRORS:
+            report["laya"]["errors"] = dict(LAST_ERRORS)
         if backend is not None:
             ans = backend.predict("Tax invoice, GSTIN 24ABCDE1234F1Z5, grand total 1,000",
                                   {"q": {"type": "choice", "instructions": "Document type?",

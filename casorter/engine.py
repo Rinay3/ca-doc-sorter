@@ -95,15 +95,14 @@ class OCREngine:
         self.name = None
         self._paddle = None
         self._paddle_v3 = False
+        self.errors: Dict[str, str] = {}
         force = os.environ.get("CA_OCR_ENGINE", "").lower()
         if force != "tesseract":
             self._try_paddle()
         if self.name is None:
             self._try_tesseract()
         if self.name is None:
-            raise RuntimeError(
-                "No OCR engine available. Re-run install.sh (needs PaddleOCR or Tesseract)."
-            )
+            raise RuntimeError("No OCR engine available: " + "; ".join(f"{k}: {v}" for k, v in self.errors.items()))
         log.info("OCR engine: %s", self.name)
 
     def _try_paddle(self) -> None:
@@ -114,17 +113,26 @@ class OCREngine:
 
             major = int(str(getattr(paddleocr, "__version__", "3")).split(".")[0])
             if major >= 3:
+                import platform
+
+                kwargs = {}
+                if platform.machine().lower() in ("amd64", "x86_64", "x64"):
+                    # oneDNN in Paddle 3.x can't run the current OCR models on CPU
+                    # ("ConvertPirAttribute2RuntimeAttribute not support") - use the plain CPU path.
+                    kwargs["enable_mkldnn"] = False
                 self._paddle = PaddleOCR(
                     lang="en",
                     use_doc_orientation_classify=True,  # fixes 90/180/270 phone scans
                     use_doc_unwarping=False,
                     use_textline_orientation=True,
+                    **kwargs,
                 )
                 self._paddle_v3 = True
             else:
                 self._paddle = PaddleOCR(lang="en", use_angle_cls=True, show_log=False)
             self.name = f"PaddleOCR {getattr(paddleocr, '__version__', '?')}"
         except Exception as exc:  # pragma: no cover - depends on platform wheels
+            self.errors["paddleocr"] = f"{type(exc).__name__}: {exc}"
             log.warning("PaddleOCR unavailable (%s); trying Tesseract.", exc)
             self._paddle = None
 
@@ -135,6 +143,7 @@ class OCREngine:
             pytesseract.get_tesseract_version()
             self.name = f"Tesseract {pytesseract.get_tesseract_version()}"
         except Exception as exc:
+            self.errors["tesseract"] = f"{type(exc).__name__}: {exc}"
             log.error("Tesseract unavailable: %s", exc)
 
     def image_to_text(self, image) -> str:

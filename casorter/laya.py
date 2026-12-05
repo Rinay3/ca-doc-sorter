@@ -18,6 +18,7 @@ from typing import Optional
 log = logging.getLogger("casorter")
 
 MLX_MODEL = "aac6fef/laya-mlx"
+LAST_ERRORS: dict = {}  # backend name -> why it could not load (shown in the self-test report)
 
 
 class _MLX:
@@ -64,6 +65,7 @@ def load_backend(mode: str = "auto"):
             log.info("%s loaded in %.1fs", backend.name, time.time() - t0)
             return backend
         except Exception as exc:
+            LAST_ERRORS[cls.name] = f"{type(exc).__name__}: {exc}"[:600]
             log.warning("%s unavailable (%s: %s)", cls.name, type(exc).__name__, exc)
     log.warning("No Laya runtime available - using rules + checks only (accuracy is unaffected for invoices)")
     return None
