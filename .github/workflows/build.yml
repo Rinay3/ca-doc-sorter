@@ -60,6 +60,26 @@ jobs:
         shell: bash
         run: echo "version=$(python -c 'import casorter;print(casorter.__version__)')" >> "$GITHUB_OUTPUT"
 
+      - name: Self-test from source (before bundling)
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set +e
+          python -m casorter --selftest --report "$RUNNER_TEMP/source.json"
+          code=$?
+          python -c "import json,sys;r=json.load(open(sys.argv[1]));print('::notice title=Source self-test ${{ matrix.label }}::'+json.dumps({k:r.get(k) for k in ('result','ocr','laya','sort')},default=str))" "$RUNNER_TEMP/source.json" || true
+          exit $code
+      - name: Self-test from source with Laya-MNN forced (Apple Silicon fallback)
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          CA_LAYA: mnn
+        run: |
+          python -m casorter --selftest --require-laya --report "$RUNNER_TEMP/mnn.json"; code=$?
+          python -c "import json,sys;r=json.load(open(sys.argv[1]));print('::notice title=MNN self-test ${{ matrix.label }}::'+json.dumps(r.get('laya'),default=str))" "$RUNNER_TEMP/mnn.json" || true
+          exit $code
+
       - name: Build app (PyInstaller)
         run: python packaging/build.py
 
@@ -100,8 +120,12 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\windows\installer.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\windows\installer.iss *>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\iscc.log"
+          if ($LASTEXITCODE -ne 0) {
+            $tail = (Get-Content "$env:RUNNER_TEMP\iscc.log" -Tail 25) -join "%0A"
+            Write-Output "::error title=Inno Setup::$tail"
+            throw "Inno Setup failed"
+          }
       - name: macOS disk image
         if: runner.os == 'macOS'
         run: bash packaging/macos/make_dmg.sh "${{ steps.ver.outputs.version }}" "${{ matrix.arch }}"

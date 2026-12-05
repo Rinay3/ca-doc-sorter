@@ -10,6 +10,7 @@ Model weights download once on first use, then everything runs offline.
 from __future__ import annotations
 
 import logging
+import os
 import platform
 import sys
 import time
@@ -33,10 +34,28 @@ class _MLX:
         return self.agent.predict(state, questions)
 
 
+def _preload_mnn_library() -> None:
+    """macOS wheels install libMNN.dylib into <python>/lib, outside the package, and the extension
+    resolves MNN symbols from already-loaded libraries. Load it globally first (from the app bundle
+    or the Python prefix)."""
+    if sys.platform != "darwin":
+        return
+    import ctypes
+
+    for base in (getattr(sys, "_MEIPASS", None), os.path.join(sys.prefix, "lib"), os.path.join(sys.base_prefix, "lib")):
+        if not base:
+            continue
+        lib = os.path.join(base, "libMNN.dylib")
+        if os.path.exists(lib):
+            ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+            return
+
+
 class _MNN:
     name = "Laya-MNN (CPU)"
 
     def __init__(self) -> None:
+        _preload_mnn_library()
         from laya_mnn import LayaMNN, ensure_model
 
         self.agent = LayaMNN(ensure_model("fp16", quiet=True))

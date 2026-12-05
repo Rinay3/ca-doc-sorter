@@ -48,6 +48,10 @@ def main() -> int:
     ]
     if sys.platform == "darwin":
         cmd += ["--osx-bundle-identifier", "in.cadocsorter.app"]
+        # MNN's mac wheels put libMNN*.dylib in <python>/lib (outside site-packages): bundle them
+        for base in {Path(sys.prefix) / "lib", Path(sys.base_prefix) / "lib"}:
+            for lib in sorted(base.glob("libMNN*.dylib")):
+                cmd += ["--add-binary", f"{lib}{SEP}."]
         if platform.machine() == "arm64" and importlib.util.find_spec("laya_mlx"):
             cmd += ["--collect-all", "laya_mlx", "--collect-all", "mlx", "--copy-metadata", "laya-mlx",
                     "--copy-metadata", "mlx"]
