@@ -41,7 +41,7 @@ It lives in the tray (Windows) / menu bar (Mac) and can start at login.
 | Computer | OCR | Laya (extra vote) |
 |---|---|---|
 | Mac, Apple Silicon | PaddleOCR | Laya-MLX on the GPU (falls back to MNN) |
-| Mac, Intel | PaddleOCR | Laya-MNN |
+| Mac, Intel | PaddleOCR 3.0 (last Paddle for Intel) | not available — MNN's Intel package ships the wrong CPU library; rules + checks only |
 | Windows | PaddleOCR | Laya-MNN |
 
 The rules + client lookup + checks do most of the work: the regression test runs with Laya switched **off** and

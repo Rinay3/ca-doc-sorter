@@ -68,11 +68,24 @@ def is_apple_silicon() -> bool:
     return sys.platform == "darwin" and platform.machine() == "arm64"
 
 
+def is_intel_mac() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+# MNN 3.6.2's Intel-Mac wheel ships the arm64 libMNN.dylib ("incompatible architecture"), so Laya
+# cannot run on Intel Macs until MNN publishes a fixed package. Intel Macs use rules + checks only.
+INTEL_MAC_NOTE = "not available on Intel Macs (MNN's Intel package is broken upstream) - rules + checks only"
+
+
 def load_backend(mode: str = "auto"):
     """Return a backend object with .name and .predict(), or None for rules-only."""
     mode = (mode or "auto").lower()
     if mode == "off":
         log.info("Laya disabled in settings - using rules + checks only")
+        return None
+    if is_intel_mac():
+        LAST_ERRORS["Laya"] = INTEL_MAC_NOTE
+        log.info("Laya %s", INTEL_MAC_NOTE)
         return None
     order = {"mlx": [_MLX], "mnn": [_MNN]}.get(mode)
     if order is None:
@@ -91,4 +104,6 @@ def load_backend(mode: str = "auto"):
 
 
 def describe(backend: Optional[object]) -> str:
+    if backend is None and is_intel_mac():
+        return "off on Intel Macs (rules + checks only)"
     return getattr(backend, "name", "off (rules + checks only)")

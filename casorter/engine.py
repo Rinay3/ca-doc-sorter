@@ -105,8 +105,23 @@ class OCREngine:
             raise RuntimeError("No OCR engine available: " + "; ".join(f"{k}: {v}" for k, v in self.errors.items()))
         log.info("OCR engine: %s", self.name)
 
+    @staticmethod
+    def _local_font() -> None:
+        """PaddleX downloads a font (only used to draw preview images) from a server that can refuse
+        connections; point it at a font every Mac/Windows PC already has instead."""
+        if os.environ.get("PADDLE_PDX_LOCAL_FONT_FILE_PATH"):
+            return
+        windir = os.environ.get("WINDIR", r"C:\Windows")
+        for f in ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                  "/Library/Fonts/Arial Unicode.ttf", os.path.join(windir, "Fonts", "arial.ttf"),
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+            if os.path.isfile(f):
+                os.environ["PADDLE_PDX_LOCAL_FONT_FILE_PATH"] = f
+                return
+
     def _try_paddle(self) -> None:
         try:
+            self._local_font()
             os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
             from paddleocr import PaddleOCR  # type: ignore
             import paddleocr  # type: ignore

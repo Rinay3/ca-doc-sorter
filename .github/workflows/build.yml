@@ -37,12 +37,15 @@ jobs:
         include:
           - os: windows-latest
             label: Windows x64
+            laya: --require-laya
           - os: macos-15
             label: macOS Apple Silicon
             arch: arm64
+            laya: --require-laya
           - os: macos-15-intel
             label: macOS Intel
             arch: x86_64
+            laya: ""          # MNN's Intel-Mac package is broken upstream: rules + checks only
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -89,13 +92,13 @@ jobs:
         timeout-minutes: 25
         shell: pwsh
         run: |
-          & "dist\CA Doc Sorter\CA Doc Sorter.exe" --selftest --require-laya --report "$env:RUNNER_TEMP\selftest.json"
+          & "dist\CA Doc Sorter\CA Doc Sorter.exe" --selftest ${{ matrix.laya }} --report "$env:RUNNER_TEMP\selftest.json"
           if ($LASTEXITCODE -ne 0) { throw "self-test failed ($LASTEXITCODE)" }
       - name: Self-test (macOS)
         if: runner.os == 'macOS'
         timeout-minutes: 25
         run: |
-          "dist/CA Doc Sorter.app/Contents/MacOS/CA Doc Sorter" --selftest --require-laya --report "$RUNNER_TEMP/selftest.json"
+          "dist/CA Doc Sorter.app/Contents/MacOS/CA Doc Sorter" --selftest ${{ matrix.laya }} --report "$RUNNER_TEMP/selftest.json"
       - name: Publish self-test result as an annotation
         if: always()
         shell: bash

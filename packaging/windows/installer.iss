@@ -20,9 +20,10 @@ OutputDir=..\..\dist\installer
 OutputBaseFilename=CA-Doc-Sorter-{#AppVersion}-Windows-Setup
 SetupIconFile=..\..\casorter\static\icon.ico
 UninstallDisplayIcon={app}\{#AppName}.exe
-Compression=lzma2/ultra64
+Compression=lzma2/max
 SolidCompression=yes
-LZMANumBlockThreads=4
+; Paddle's libraries are large: compress in a separate 64-bit process (the 32-bit compiler ran out of memory)
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
