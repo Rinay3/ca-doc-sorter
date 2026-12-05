@@ -31,7 +31,10 @@ def main() -> int:
     icon = ROOT / "casorter" / "static" / ("icon.ico" if sys.platform == "win32" else "icon_1024.png")
     cmd = [
         sys.executable, "-m", "PyInstaller", str(ROOT / "casorter" / "__main__.py"),
-        "--name", NAME, "--noconfirm", "--clean", "--windowed",
+        "--name", NAME, "--noconfirm", "--clean",
+        # Windows: console app that hides its own window at launch. Staff see no console, but errors
+        # are printed instead of becoming an invisible "Unhandled exception" dialog that hangs.
+        *(["--console", "--hide-console", "hide-early"] if sys.platform == "win32" else ["--windowed"]),
         "--icon", str(icon),
         "--add-data", f"{ROOT / 'casorter' / 'static'}{SEP}casorter/static",
         # PaddleOCR / PaddleX (official recipe)

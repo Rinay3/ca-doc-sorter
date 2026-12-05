@@ -140,8 +140,9 @@ def selftest(require_laya: bool = False, report_path: str = "") -> int:
     from . import engine as cs, samples
     from .laya import describe, load_backend
 
-    if sys.stderr is not None:
-        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    from .runtime import setup_logging
+
+    setup_logging()  # console (if any) + casorter.log in the app folder
     report = {"version": __version__, "platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False))}
     ok = True
     try:
