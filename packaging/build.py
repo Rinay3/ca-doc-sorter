@@ -40,18 +40,25 @@ def main() -> int:
         # PaddleOCR / PaddleX (official recipe)
         "--collect-data", "paddlex", "--collect-binaries", "paddle",
         "--collect-submodules", "paddleocr", "--collect-data", "paddleocr",
-        # Laya cross-platform runtime + tokenizer
-        "--collect-all", "laya_mnn", "--collect-all", "MNN", "--collect-binaries", "tokenizers",
+        "--collect-binaries", "tokenizers",
         # PDF / images / tray
         "--collect-all", "pymupdf", "--hidden-import", "pystray._win32" if sys.platform == "win32" else "pystray._darwin",
-        "--copy-metadata", "paddleocr", "--copy-metadata", "paddlex", "--copy-metadata", "laya-mnn",
+        "--copy-metadata", "paddleocr", "--copy-metadata", "paddlex",
     ]
+    intel_mac = sys.platform == "darwin" and platform.machine() == "x86_64"
+    if not intel_mac:
+        # Laya-MNN (Windows + Apple Silicon fallback). Its Intel-Mac wheel ships an arm64 library,
+        # so Intel Macs run rules + checks only and MNN is left out of that bundle.
+        cmd += ["--collect-all", "laya_mnn", "--collect-all", "MNN", "--copy-metadata", "laya-mnn"]
+    else:
+        cmd += ["--exclude-module", "MNN", "--exclude-module", "laya_mnn", "--exclude-module", "_mnncengine"]
     if sys.platform == "darwin":
         cmd += ["--osx-bundle-identifier", "in.cadocsorter.app"]
         # MNN's mac wheels put libMNN*.dylib in <python>/lib (outside site-packages): bundle them
-        for base in {Path(sys.prefix) / "lib", Path(sys.base_prefix) / "lib"}:
-            for lib in sorted(base.glob("libMNN*.dylib")):
-                cmd += ["--add-binary", f"{lib}{SEP}."]
+        if not intel_mac:
+            for base in {Path(sys.prefix) / "lib", Path(sys.base_prefix) / "lib"}:
+                for lib in sorted(base.glob("libMNN*.dylib")):
+                    cmd += ["--add-binary", f"{lib}{SEP}."]
         if platform.machine() == "arm64" and importlib.util.find_spec("laya_mlx"):
             cmd += ["--collect-all", "laya_mlx", "--collect-all", "mlx", "--copy-metadata", "laya-mlx",
                     "--copy-metadata", "mlx"]

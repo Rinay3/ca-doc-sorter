@@ -84,7 +84,12 @@ jobs:
           exit $code
 
       - name: Build app (PyInstaller)
-        run: python packaging/build.py
+        shell: bash
+        run: |
+          set -o pipefail
+          python packaging/build.py 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+            echo "::error title=PyInstaller ${{ matrix.label }}::$(grep -iE 'error|exception|not a |failed' "$RUNNER_TEMP/build.log" | tail -15 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1; }
 
       # ---- self-test the BUILT app on this OS: OCR + Laya + a full sort must pass ----
       - name: Self-test (Windows)
