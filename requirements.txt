@@ -9,7 +9,7 @@ pillow>=10.0
 pystray>=0.19
 paddlepaddle>=3.0,<4
 # Intel Macs: Paddle stops at 3.0.0, so use the PaddleOCR/PaddleX release made for it
-paddleocr>=3.0,<4 ; not (sys_platform == "darwin" and platform_machine == "x86_64")
+paddleocr>=3.0,<4 ; sys_platform != "darwin" or platform_machine != "x86_64"
 paddleocr==3.0.3 ; sys_platform == "darwin" and platform_machine == "x86_64"
 paddlex[ocr]>=3.0.3,<3.1 ; sys_platform == "darwin" and platform_machine == "x86_64"
 laya-mnn>=0.1.3
