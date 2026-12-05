@@ -1,0 +1,73 @@
+"""Laya typed-decision model, picked per machine.
+
+  * Apple Silicon Mac  -> laya-mlx (Metal GPU)
+  * Windows / Intel Mac -> laya-mnn (Alibaba MNN runtime, CPU)
+  * neither available  -> None: the rules + checks engine works on its own
+
+Both runtimes return the same answer format ({"answers": {...: {"probabilities": ...}}}).
+Model weights download once on first use, then everything runs offline.
+"""
+from __future__ import annotations
+
+import logging
+import platform
+import sys
+import time
+from typing import Optional
+
+log = logging.getLogger("casorter")
+
+MLX_MODEL = "aac6fef/laya-mlx"
+
+
+class _MLX:
+    name = "Laya-MLX (Apple GPU)"
+
+    def __init__(self) -> None:
+        import laya_mlx
+
+        self.agent = laya_mlx.load(MLX_MODEL)
+
+    def predict(self, state, questions):
+        return self.agent.predict(state, questions)
+
+
+class _MNN:
+    name = "Laya-MNN (CPU)"
+
+    def __init__(self) -> None:
+        from laya_mnn import LayaMNN, ensure_model
+
+        self.agent = LayaMNN(ensure_model("fp16", quiet=True))
+
+    def predict(self, state, questions):
+        return self.agent.system_one(state, questions)
+
+
+def is_apple_silicon() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
+def load_backend(mode: str = "auto"):
+    """Return a backend object with .name and .predict(), or None for rules-only."""
+    mode = (mode or "auto").lower()
+    if mode == "off":
+        log.info("Laya disabled in settings - using rules + checks only")
+        return None
+    order = {"mlx": [_MLX], "mnn": [_MNN]}.get(mode)
+    if order is None:
+        order = [_MLX, _MNN] if is_apple_silicon() else [_MNN]
+    for cls in order:
+        t0 = time.time()
+        try:
+            backend = cls()
+            log.info("%s loaded in %.1fs", backend.name, time.time() - t0)
+            return backend
+        except Exception as exc:
+            log.warning("%s unavailable (%s: %s)", cls.name, type(exc).__name__, exc)
+    log.warning("No Laya runtime available - using rules + checks only (accuracy is unaffected for invoices)")
+    return None
+
+
+def describe(backend: Optional[object]) -> str:
+    return getattr(backend, "name", "off (rules + checks only)")

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CA Doc Sorter</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f6f5f1; --panel:#ffffff; --ink:#1d2321; --muted:#6b726f; --line:#e4e2db;
+    --accent:#1f6f5c; --accent-soft:#e3f0ec; --warn:#b8641b; --warn-soft:#fbeee0;
+    --bad:#b23a3a; --bad-soft:#f8e4e4; --ok:#2f7d4f; --radius:10px;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
+  nav{width:220px;flex-shrink:0;background:#14201c;color:#cfd8d4;padding:22px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+  nav .brand{font-weight:700;color:#fff;font-size:16px;padding:0 10px 4px}
+  nav .sub{font-size:12px;color:#8fa19a;padding:0 10px 18px}
+  nav button{all:unset;cursor:pointer;padding:9px 10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+  nav button:hover{background:#1f2f2a}
+  nav button.active{background:#24473d;color:#fff}
+  nav .pill{background:#b8641b;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;min-width:18px;text-align:center}
+  nav .pill:empty{display:none}
+  nav .foot{margin-top:auto;font-size:11.5px;color:#8fa19a;padding:10px;line-height:1.6;word-break:break-all}
+  main{flex:1;padding:26px 32px 60px;max-width:1280px}
+  h1{font-size:22px;margin:0 0 4px} h2{font-size:15px;margin:0 0 12px}
+  .lede{color:var(--muted);margin:0 0 20px}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .stat{flex:1;min-width:150px}
+  .stat .n{font-size:28px;font-weight:700;letter-spacing:-.5px}
+  .stat .l{color:var(--muted);font-size:12.5px}
+  .stat.warn .n{color:var(--warn)}
+  .engine{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  .dot{width:10px;height:10px;border-radius:50%;background:#aaa;display:inline-block;margin-right:6px}
+  .dot.on{background:#2f9e63;box-shadow:0 0 0 4px #2f9e6322}
+  .dot.paused{background:var(--warn)} .dot.err{background:var(--bad)}
+  .engine .meta{color:var(--muted);font-size:12.5px}
+  .btn{all:unset;cursor:pointer;padding:7px 13px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px}
+  .btn:hover{border-color:#c9c6bc}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#185a4a}
+  .btn.small{padding:4px 9px;font-size:12px;font-weight:500}
+  .btn:disabled{opacity:.5;cursor:default}
+  .grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-top:16px}
+  .bars .b{display:grid;grid-template-columns:200px 1fr 34px;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+  .bars .track{background:#efede7;border-radius:5px;height:10px;overflow:hidden}
+  .bars .fill{background:var(--accent);height:100%;border-radius:5px}
+  .bars .b.rv .fill{background:var(--warn)}
+  .bars .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:#fff}
+  td.nw{white-space:nowrap}
+  td{padding:8px 10px;border-bottom:1px solid #f0eee8;vertical-align:top}
+  tr:hover td{background:#fafaf7}
+  .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+  .tag.review{background:var(--warn-soft);color:var(--warn)} .tag.manual{background:#ecebf7;color:#4a47a3}
+  .mono{font-family:var(--mono);font-size:12px}
+  .muted{color:var(--muted)}
+  .tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+  .filters{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid #1f6f5c33;border-color:var(--accent)}
+  .log{font-family:var(--mono);font-size:12px;background:#14201c;color:#d5e0db;border-radius:var(--radius);padding:12px 14px;height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .log .WARNING{color:#f3c27a} .log .ERROR{color:#ff9b9b} .log .t{color:#7f948c}
+  .reviewgrid{display:grid;grid-template-columns:340px 1fr;gap:16px;height:calc(100vh - 150px);min-height:480px}
+  .qlist{overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .qitem{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;cursor:pointer}
+  .qitem.sel{border-color:var(--accent);box-shadow:0 0 0 2px #1f6f5c22}
+  .qitem .f{font-weight:600;word-break:break-all}
+  .viewer{display:flex;flex-direction:column;gap:10px;min-height:0}
+  .viewer .chkcard{flex:0 0 auto;max-height:140px;overflow:auto}
+  .viewer iframe,.viewer img{flex:1;width:100%;border:1px solid var(--line);border-radius:var(--radius);background:#fff;min-height:0;object-fit:contain}
+  .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .drop{border:2px dashed #c9c6bc;border-radius:14px;padding:46px;text-align:center;background:#fff;transition:.15s}
+  .drop.over{border-color:var(--accent);background:var(--accent-soft)}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;right:22px;bottom:22px;background:#14201c;color:#fff;padding:11px 16px;border-radius:10px;opacity:0;transform:translateY(8px);transition:.2s;max-width:420px;z-index:9}
+  .toast.show{opacity:1;transform:none} .toast.err{background:var(--bad)}
+  .formgrid{display:grid;grid-template-columns:160px 1fr;gap:10px 14px;align-items:center;max-width:640px}
+  .banner{padding:12px 14px;border-radius:var(--radius);margin-bottom:16px}
+  .banner.err{background:var(--bad-soft);color:var(--bad)} .banner.info{background:var(--warn-soft);color:var(--warn)}
+  section{display:none} section.on{display:block}
+  .clientcell{font-weight:600}
+  .chk{font-size:12.5px;margin:2px 0} .chk.ok{color:var(--ok)} .chk.warn,.chk.review{color:var(--warn)} .chk.info{color:#4a47a3}
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand">CA Doc Sorter</div>
+  <div class="sub"><span id="fyLabel">FY –</span> · runs only on this computer</div>
+  <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="review">Needs review <span class="pill" id="pillReview"></span></button>
+  <button data-tab="register">Register</button>
+  <button data-tab="upload">Add documents <span class="pill" id="pillPending"></span></button>
+  <button data-tab="clients">Clients</button>
+  <button data-tab="activity">Activity log</button>
+  <button data-tab="settings">Settings</button>
+  <div class="foot" id="foot">Connecting…</div>
+</nav>
+
+<main>
+  <div id="banner"></div>
+
+  <!-- OVERVIEW -->
+  <section id="overview" class="on">
+    <h1>Overview</h1>
+    <p class="lede">What the sorter has done, and what is waiting for you.</p>
+    <div class="card engine">
+      <div><span class="dot" id="dot"></span><b id="engineText">Starting…</b></div>
+      <div class="meta" id="engineMeta"></div>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button class="btn" id="btnProcess">Process intake now</button>
+        <button class="btn primary" id="btnWatch">Pause watching</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card stat"><div class="n" id="sToday">–</div><div class="l">Processed today</div></div>
+      <div class="card stat"><div class="n" id="sTotal">–</div><div class="l">Processed in total</div></div>
+      <div class="card stat"><div class="n" id="sAuto">–</div><div class="l">Filed automatically</div></div>
+      <div class="card stat warn"><div class="n" id="sReview">–</div><div class="l">Waiting for your review</div></div>
+      <div class="card stat"><div class="n" id="sPending">–</div><div class="l">In intake, not yet sorted</div></div>
+      <div class="card stat warn"><div class="n" id="sWarn">–</div><div class="l">Filed with a ⚠ check</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Documents by category</h2><div class="bars" id="bars"></div></div>
+      <div class="card"><h2>By client</h2>
+        <table><thead><tr><th>Client</th><th style="text-align:right">Documents</th><th style="text-align:right">To review</th></tr></thead><tbody id="clientRows"></tbody></table>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Latest documents</h2>
+      <table><thead><tr><th>Time</th><th>Client</th><th>File</th><th>Category</th><th>Conf.</th><th>Total (₹)</th></tr></thead><tbody id="recentRows"></tbody></table>
+    </div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="review">
+    <h1>Needs review</h1>
+    <p class="lede">Documents the sorter wasn't sure about. Look at it, pick the right category, and file it. Invoices get their GSTIN, date and total read again when you file them.
+      <button class="btn small" id="retryAll" style="margin-left:8px" title="Run every document here through the sorter again, e.g. after adding a client's GSTIN">Re-sort all</button></p>
+    <div class="reviewgrid">
+      <div class="qlist" id="qlist"></div>
+      <div class="viewer" id="viewer"><div class="card empty">Select a document on the left.</div></div>
+    </div>
+  </section>
+
+  <!-- REGISTER -->
+  <section id="register">
+    <h1>Register</h1>
+    <p class="lede">Every processed file, newest first. Same data as <span class="mono">extracted_invoice_register.csv</span>.</p>
+    <div class="filters">
+      <input id="fq" placeholder="Search file, GSTIN, amount…" style="min-width:260px">
+      <select id="fclient"><option value="">All clients</option></select>
+      <select id="fcat"><option value="">All categories</option></select>
+      <a class="btn" href="/api/register.csv" style="margin-left:auto">Download CSV</a>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Time</th><th>Client</th><th>File</th><th>Category</th><th>Conf.</th><th>GSTINs</th><th>Inv. date</th><th style="text-align:right">Total (₹)</th><th>Checks</th><th></th></tr></thead>
+      <tbody id="regRows"></tbody></table></div>
+    <p class="muted" id="regCount"></p>
+  </section>
+
+  <!-- UPLOAD -->
+  <section id="upload">
+    <h1>Add documents</h1>
+    <p class="lede">Drop files for a client here. They go into that client's intake folder and are sorted straight away. You can also drop files into the intake folder in Finder.</p>
+    <div class="actions" style="margin-bottom:14px">
+      <label>Client&nbsp;</label><select id="upClient"></select>
+      <button class="btn small" id="openIntake">Open intake folder</button>
+    </div>
+    <div class="drop" id="drop">
+      <div style="font-size:16px;font-weight:600">Drop PDFs or images here</div>
+      <div class="muted" style="margin:6px 0 14px">PDF, JPG, PNG, WEBP, TIFF, BMP</div>
+      <label class="btn">Choose files<input type="file" id="fileIn" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.tiff,.tif,.bmp" hidden></label>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Waiting in intake</h2>
+      <table><thead><tr><th>Client</th><th>File</th><th>Status</th></tr></thead><tbody id="pendRows"></tbody></table>
+    </div>
+  </section>
+
+  <!-- CLIENTS -->
+  <section id="clients">
+    <h1>Clients</h1>
+    <p class="lede">The sorter decides sales vs purchase by finding the client as the seller or the buyer on an invoice. Adding GSTINs and the name printed on their invoices makes that reliable.</p>
+    <div class="card" style="margin-bottom:16px">
+      <h2 id="clientFormTitle">Add a client</h2>
+      <div class="formgrid">
+        <label>Folder name</label><input id="cFolder" placeholder="CL003_Patel_Textiles">
+        <label>GSTIN(s)</label><input id="cGstins" placeholder="24ABCDE1234F1Z5; 27ABCDE1234F1Z9">
+        <label>Names on invoices</label><input id="cAliases" placeholder="PATEL TEXTILES PVT LTD; Patel Tex">
+        <span></span><div class="actions"><button class="btn primary" id="cSave">Save client</button><button class="btn" id="cClear">Clear</button></div>
+      </div>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Client folder</th><th>GSTINs</th><th>Names on invoices</th><th style="text-align:right">Files filed</th><th></th></tr></thead>
+      <tbody id="clientTable"></tbody></table></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings">
+    <h1>Settings</h1>
+    <p class="lede">Where your firm drive lives and how strict the sorter is. Saved on this computer only.</p>
+    <div class="card">
+      <div class="formgrid">
+        <label>Firm drive folder</label><input id="stFirm" placeholder="C:\Users\you\CA_Firm_Drive or /Users/you/CA_Firm_Drive">
+        <label>Financial year</label><input id="stFy" placeholder="2026-27" style="max-width:140px">
+        <label>Auto-file at confidence ≥</label><input id="stThr" type="number" min="0.5" max="0.99" step="0.01" style="max-width:140px">
+        <label>GSTIN check digit</label><select id="stGst"><option value="warn">Warn only (test data)</option><option value="strict">Strict - send to review (real clients)</option></select>
+        <label>Laya AI vote</label><select id="stLaya"><option value="auto">Automatic (MLX on Apple Silicon, MNN otherwise)</option><option value="mlx">MLX (Apple Silicon only)</option><option value="mnn">MNN (any computer)</option><option value="off">Off - rules + checks only</option></select>
+        <label>Start at login</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="stAuto"> <span class="muted" id="stAutoNote"></span></label>
+        <span></span><div class="actions"><button class="btn primary" id="stSave">Save settings</button></div>
+      </div>
+      <p class="muted" style="margin-top:14px">Inside the firm drive the sorter uses <span class="mono">01_Client_Intake/&lt;client&gt;</span> for new files and files them into <span class="mono">02_Client_Records/&lt;client&gt;/FY_&lt;year&gt;/&lt;category&gt;</span>. Settings file: <span class="mono" id="stFile"></span></p>
+    </div>
+  </section>
+
+  <!-- ACTIVITY -->
+  <section id="activity">
+    <h1>Activity log</h1>
+    <p class="lede">Live output of the sorter: what it read, why it chose a category, and where it filed each file.</p>
+    <div class="log" id="logbox" style="height:calc(100vh - 170px)"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const inr = v => v === "" || v == null ? "" : Number(v).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+let S = null, tab = "overview", logAfter = 0, selected = null, reviewCache = [];
+
+function toast(msg, err) { const t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : ""); clearTimeout(t._h); t._h = setTimeout(() => t.className = "toast", 3200); }
+async function api(url, opts = {}) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const post = (url, body) => api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+const openPath = p => post("/api/open", {path: p}).catch(e => toast(e.message, true));
+
+function catTag(cat) {
+  if (!cat) return "";
+  if (cat.startsWith("Needs_Review")) return `<span class="tag review" title="${esc(cat)}">Needs review</span>`;
+  if (cat.endsWith("(manual)")) return `<span class="tag manual">${esc(cat.replace(" (manual)", ""))} · manual</span>`;
+  return `<span class="tag">${esc(cat)}</span>`;
+}
+function checks(v) {
+  if (!v) return "";
+  const items = v.split("; ").filter(Boolean);
+  const bad = items.filter(i => /^(warn|review):/.test(i)), good = items.filter(i => i.startsWith("ok:")), info = items.filter(i => i.startsWith("info:"));
+  const title = esc(items.join("\n"));
+  let h = "";
+  if (good.length) h += `<span class="tag" title="${title}">✓ ${good.length}</span> `;
+  if (bad.length) h += `<span class="tag review" title="${title}">⚠ ${bad.length}</span> `;
+  if (info.length && !bad.length && !good.length) h += `<span class="tag manual" title="${title}">i</span>`;
+  return h;
+}
+function checkList(v) {
+  return (v || "").split("; ").filter(Boolean).map(i => {
+    const k = i.split(":")[0], t = i.slice(k.length + 1).trim();
+    const icon = k === "ok" ? "✓" : k === "info" ? "→" : "⚠";
+    return `<div class="chk ${k}">${icon} ${esc(t)}</div>`;
+  }).join("");
+}
+const time = ts => ts ? ts.replace("T", " ").slice(5, 16) : "";
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.tab));
+function show(t) {
+  tab = t;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === t));
+  refreshTab();
+}
+
+async function refreshStatus() {
+  try { S = await api("/api/status"); } catch { $("#foot").textContent = "CA Doc Sorter isn't running. Start it from the Start menu / Applications."; return; }
+  const e = S.engine, T = S.totals;
+  const dot = $("#dot");
+  let text = "", cls = "";
+  if (e.state === "ready") { text = e.watching ? "Watching intake" : "Paused - new files wait in intake"; cls = e.watching ? "on" : "paused"; }
+  else if (e.state === "loading" || e.state === "starting") text = "Loading OCR and Laya-MLX model…";
+  else { text = e.state === "locked" ? "Another sorter is running" : "Engine error"; cls = "err"; }
+  dot.className = "dot " + cls; $("#engineText").textContent = text + (e.busy ? ` · working on ${e.busy} file(s)` : "");
+  $("#engineMeta").textContent = e.ocr ? `${e.ocr} · Laya: ${e.model} · auto-file at ≥ ${e.threshold} · GSTIN check: ${S.gstin_check} · v${e.version}` : "";
+  $("#btnWatch").textContent = e.watching ? "Pause watching" : "Resume watching";
+  $("#btnWatch").disabled = $("#btnProcess").disabled = e.state !== "ready";
+  $("#fyLabel").textContent = "FY " + (e.fy || "");
+  $("#banner").innerHTML = e.error ? `<div class="banner err">${esc(e.error)}</div>`
+    : (!e.setup_done ? `<div class="banner info">Welcome! Check where your firm drive should be, then save. <button class="btn small" onclick="show('settings')">Open settings</button></div>` : "");
+  $("#sToday").textContent = T.today; $("#sTotal").textContent = T.processed; $("#sAuto").textContent = T.auto_filed;
+  $("#sReview").textContent = T.review; $("#sPending").textContent = T.pending; $("#sWarn").textContent = T.warnings;
+  $("#pillReview").textContent = T.review || ""; $("#pillPending").textContent = T.pending || "";
+  $("#foot").innerHTML = `Firm drive<br><span class="mono">${esc(S.paths.firm.replace(/^\/Users\/[^/]+/, "~").replace(/^[A-Z]:\\Users\\[^\\]+/i, "~"))}</span>`;
+  const max = Math.max(1, ...S.by_category.map(c => c.count));
+  $("#bars").innerHTML = S.by_category.map(c => `<div class="b ${c.category === "Needs_Review" ? "rv" : ""}"><span>${esc(c.category === "Needs_Review" ? "Needs review" : c.category)}</span><div class="track"><div class="fill" style="width:${c.count / max * 100}%"></div></div><span class="n">${c.count}</span></div>`).join("");
+  $("#clientRows").innerHTML = S.by_client.length ? S.by_client.map(c => `<tr><td class="clientcell">${esc(c.client)}</td><td style="text-align:right">${c.total}</td><td style="text-align:right">${c.review ? `<span class="tag review">${c.review}</span>` : "0"}</td></tr>`).join("") : `<tr><td colspan=3 class="muted">Nothing processed yet.</td></tr>`;
+  $("#recentRows").innerHTML = S.recent.length ? S.recent.map(r => `<tr><td class="muted nw">${time(r.timestamp)}</td><td>${esc(r.client)}</td><td>${esc(r.filename)}</td><td>${catTag(r.category)}</td><td class="mono">${esc(r.confidence)}</td><td class="mono">${inr(r.total_amount)}</td></tr>`).join("") : `<tr><td colspan=6 class="muted">Nothing processed yet.</td></tr>`;
+  fillSelect($("#fclient"), S.clients, "All clients"); fillSelect($("#fcat"), [...S.categories, "Needs_Review"], "All categories");
+  fillSelect($("#upClient"), S.clients);
+}
+function fillSelect(sel, items, first) {
+  const key = items.join("|"); if (sel._k === key) return; sel._k = key;
+  const cur = sel.value;
+  sel.innerHTML = (first ? `<option value="">${first}</option>` : "") + items.map(i => `<option>${esc(i)}</option>`).join("");
+  if (items.includes(cur)) sel.value = cur;
+}
+
+$("#btnWatch").onclick = async () => { await post(`/api/watch/${S.engine.watching ? "stop" : "start"}`); refreshStatus(); };
+$("#btnProcess").onclick = async () => { const r = await post("/api/process"); toast(r.queued ? `Sorting ${r.queued} file(s)…` : "Intake is empty"); };
+
+// ---------- review ----------
+async function loadReview() {
+  reviewCache = await api("/api/review");
+  if (!reviewCache.length) { $("#qlist").innerHTML = `<div class="card empty">Nothing to review. Every document was filed with confidence ≥ ${S?.engine.threshold ?? 0.85}.</div>`; $("#viewer").innerHTML = ""; selected = null; return; }
+  if (!reviewCache.find(i => i.path === selected)) selected = reviewCache[0].path;
+  $("#qlist").innerHTML = reviewCache.map(i => `<div class="qitem ${i.path === selected ? "sel" : ""}" data-p="${esc(i.path)}"><div class="f">${esc(i.name)}</div><div class="muted">${esc(i.client)} · ${time(i.timestamp)}</div><div style="margin-top:4px">${i.guess ? `Best guess: <b>${esc(i.guess)}</b> (${esc(i.confidence)})` : `<span class="muted">Couldn't read this file</span>`}</div>${(i.validation || "").split("; ").filter(x => /^(review|warn):/.test(x)).slice(0, 2).map(x => `<div class="chk warn">⚠ ${esc(x.replace(/^\w+:\s*/, ""))}</div>`).join("")}</div>`).join("");
+  document.querySelectorAll(".qitem").forEach(el => el.onclick = () => { selected = el.dataset.p; loadReview(); });
+  renderViewer();
+}
+function renderViewer() {
+  const i = reviewCache.find(x => x.path === selected); if (!i) return;
+  const v = $("#viewer"); if (v._p === i.path) return; v._p = i.path;
+  const src = "/api/file?path=" + encodeURIComponent(i.path);
+  const isImg = /\.(jpe?g|png|webp|bmp)$/i.test(i.name);
+  const opts = (S?.categories || []).map(c => `<option ${c === i.guess ? "selected" : ""}>${esc(c)}</option>`).join("");
+  v.innerHTML = `<div class="card actions"><b style="margin-right:auto;word-break:break-all">${esc(i.name)}</b>
+      <select id="rvCat">${opts}</select><button class="btn primary" id="rvFile">File it</button>
+      <button class="btn" id="rvRetry" title="Run the sorter on it again, e.g. after adding the client's GSTIN">Re-sort</button>
+      <button class="btn" id="rvOpen">Show in Finder</button></div>
+    ${i.validation ? `<div class="card chkcard">${checkList(i.validation)}</div>` : ""}
+    ${isImg ? `<img src="${src}">` : `<iframe src="${src}"></iframe>`}`;
+  $("#rvFile").onclick = async () => {
+    $("#rvFile").disabled = true;
+    try { const r = await post("/api/review/file", {path: i.path, category: $("#rvCat").value});
+      toast(`Filed as ${$("#rvCat").value}` + (r.total_amount ? ` · total ₹${inr(r.total_amount)}` : "")); v._p = null; loadReview(); refreshStatus();
+    } catch (e) { toast(e.message, true); $("#rvFile").disabled = false; }
+  };
+  $("#rvRetry").onclick = async () => { try { await post("/api/review/retry", {path: i.path}); toast("Sent back to the sorter"); v._p = null; setTimeout(loadReview, 400); } catch (e) { toast(e.message, true); } };
+  $("#rvOpen").onclick = () => openPath(i.path);
+}
+
+$("#retryAll").onclick = async () => {
+  if (!reviewCache.length) return toast("Nothing to re-sort");
+  try { const r = await post("/api/review/retry_all"); toast(`Re-sorting ${r.requeued} document(s)…`); $("#viewer")._p = null; setTimeout(loadReview, 800); } catch (e) { toast(e.message, true); }
+};
+
+// ---------- register ----------
+let regTimer;
+["#fq", "#fclient", "#fcat"].forEach(s => $(s).addEventListener("input", () => { clearTimeout(regTimer); regTimer = setTimeout(loadRegister, 200); }));
+async function loadRegister() {
+  const p = new URLSearchParams({q: $("#fq").value, client: $("#fclient").value, category: $("#fcat").value});
+  const rows = await api("/api/register?" + p);
+  $("#regRows").innerHTML = rows.map(r => `<tr><td class="muted nw">${time(r.timestamp)}</td><td>${esc(r.client)}</td><td style="word-break:break-all;min-width:170px">${esc(r.filename)}</td><td>${catTag(r.category)}</td><td class="mono">${esc(r.confidence)}</td><td class="mono">${esc(r.gstins_found).replaceAll(";", "<br>")}</td><td class="nw">${esc(r.invoice_date)}</td><td class="mono" style="text-align:right">${inr(r.total_amount)}</td><td class="nw">${checks(r.validation)}</td><td><button class="btn small" data-open="${esc(r.saved_path)}">Show</button></td></tr>`).join("") || `<tr><td colspan=10 class="empty">No matching documents.</td></tr>`;
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPath(b.dataset.open));
+  $("#regCount").textContent = `${rows.length} document(s)`;
+}
+
+// ---------- upload ----------
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => uploadFiles(e.dataTransfer.files));
+$("#fileIn").onchange = e => { uploadFiles(e.target.files); e.target.value = ""; };
+$("#openIntake").onclick = () => S && openPath(S.paths.intake + "/" + $("#upClient").value);
+async function uploadFiles(files) {
+  const client = $("#upClient").value;
+  if (!client) return toast("Add a client first (Clients tab)", true);
+  const fd = new FormData(); fd.append("client", client);
+  [...files].forEach(f => fd.append("files", f));
+  try { const r = await api("/api/upload", {method: "POST", body: fd});
+    toast(r.saved.length ? `${r.saved.length} file(s) added to ${client}` + (r.watching ? " - sorting now" : " - watcher paused, press Process intake now") : "No supported files", !r.saved.length);
+    loadPending(); refreshStatus();
+  } catch (e) { toast(e.message, true); }
+}
+async function loadPending() {
+  const rows = await api("/api/pending");
+  $("#pendRows").innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r.client)}</td><td>${esc(r.name)}</td><td>${r.supported ? (S?.engine.watching ? "Sorting…" : "Waiting (watcher paused)") : `<span class="muted">Ignored</span>`}</td></tr>`).join("") : `<tr><td colspan=3 class="muted">Intake is empty - everything has been sorted.</td></tr>`;
+}
+
+// ---------- clients ----------
+async function loadClients() {
+  const rows = await api("/api/clients");
+  $("#clientTable").innerHTML = rows.map(c => `<tr><td class="clientcell">${esc(c.client)}</td><td class="mono">${esc(c.gstins).replaceAll(";", "<br>") || `<span class="muted">-</span>`}</td><td>${esc(c.aliases).replaceAll(";", "; ") || `<span class="muted">from folder name</span>`}</td><td style="text-align:right">${c.filed}</td><td style="white-space:nowrap"><button class="btn small" data-edit='${esc(JSON.stringify(c))}'>Edit</button> <button class="btn small" data-open="${esc(c.records)}">Records</button></td></tr>`).join("");
+  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const c = JSON.parse(b.dataset.edit); $("#cFolder").value = c.client; $("#cGstins").value = c.gstins.replaceAll(";", "; "); $("#cAliases").value = c.aliases.replaceAll(";", "; "); $("#clientFormTitle").textContent = "Edit " + c.client; window.scrollTo(0, 0); });
+  document.querySelectorAll("#clientTable [data-open]").forEach(b => b.onclick = () => openPath(b.dataset.open));
+}
+$("#cClear").onclick = () => { ["#cFolder", "#cGstins", "#cAliases"].forEach(s => $(s).value = ""); $("#clientFormTitle").textContent = "Add a client"; };
+$("#cSave").onclick = async () => {
+  try { await post("/api/clients", {client: $("#cFolder").value, gstins: $("#cGstins").value, aliases: $("#cAliases").value});
+    toast("Client saved"); $("#cClear").onclick(); loadClients(); refreshStatus();
+  } catch (e) { toast(e.message, true); }
+};
+
+// ---------- settings ----------
+async function loadSettings() {
+  const s = await api("/api/settings");
+  $("#stFirm").value = s.firm_root; $("#stFy").value = s.financial_year; $("#stThr").value = s.confidence_threshold;
+  $("#stGst").value = s.gstin_check; $("#stLaya").value = s.laya; $("#stAuto").checked = s.autostart;
+  $("#stAuto").disabled = !s.autostart_supported;
+  $("#stAutoNote").textContent = s.autostart_supported ? "Starts quietly in the background when you log in" : "Available in the installed app";
+  $("#stFile").textContent = s.settings_file;
+}
+$("#stSave").onclick = async () => {
+  try {
+    const r = await post("/api/settings", {firm_root: $("#stFirm").value, financial_year: $("#stFy").value,
+      confidence_threshold: $("#stThr").value, gstin_check: $("#stGst").value, laya: $("#stLaya").value, autostart: $("#stAuto").checked});
+    toast(r.restart_needed ? "Saved - quit and reopen the app to switch the Laya engine" : "Settings saved");
+    refreshStatus(); loadSettings();
+  } catch (e) { toast(e.message, true); }
+};
+
+// ---------- log ----------
+async function pollLog() {
+  try {
+    const lines = await api("/api/logs?after=" + logAfter);
+    if (lines.length) {
+      const box = $("#logbox"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+      box.insertAdjacentHTML("beforeend", lines.map(l => `<div class="${l.level}"><span class="t">${l.time}</span> ${esc(l.msg)}</div>`).join(""));
+      logAfter = lines[lines.length - 1].id;
+      if (atEnd) box.scrollTop = box.scrollHeight;
+      if (lines.some(l => / \| .+ -> /.test(l.msg) || /filed manually/.test(l.msg))) refreshTab();
+    }
+  } catch {}
+}
+
+function refreshTab() {
+  if (tab === "review") loadReview();
+  else if (tab === "register") loadRegister();
+  else if (tab === "upload") loadPending();
+  else if (tab === "clients") loadClients();
+  else if (tab === "settings") loadSettings();
+}
+refreshStatus().then(refreshTab);
+setInterval(refreshStatus, 3000);
+setInterval(pollLog, 1500);
+setInterval(() => { if (tab === "upload") loadPending(); }, 3000);
+pollLog();
+</script>
+</body>
+</html>

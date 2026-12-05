@@ -1,0 +1,115 @@
+name: Test and build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Regression tests (31 bills)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pyflakes casorter tests packaging
+      - name: pytest
+        env:
+          CA_OCR_ENGINE: tesseract
+        run: python -m pytest -q tests
+
+  build:
+    name: Installer - ${{ matrix.label }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+          - os: macos-15
+            label: macOS Apple Silicon
+            arch: arm64
+          - os: macos-15-intel
+            label: macOS Intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Version
+        id: ver
+        shell: bash
+        run: echo "version=$(python -c 'import casorter;print(casorter.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Build app (PyInstaller)
+        run: python packaging/build.py
+
+      # ---- self-test the BUILT app on this OS: OCR + Laya + a full sort must pass ----
+      - name: Self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\CA Doc Sorter\CA Doc Sorter.exe" -ArgumentList "--selftest","--require-laya","--report","$env:RUNNER_TEMP\selftest.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\selftest.json"
+          if ($p.ExitCode -ne 0) { throw "self-test failed ($($p.ExitCode))" }
+      - name: Self-test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          "dist/CA Doc Sorter.app/Contents/MacOS/CA Doc Sorter" --selftest --require-laya --report "$RUNNER_TEMP/selftest.json"
+      - name: Keep self-test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-${{ matrix.os }}
+          path: ${{ runner.temp }}/selftest.json
+          if-no-files-found: ignore
+
+      - name: Windows installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        run: bash packaging/macos/make_dmg.sh "${{ steps.ver.outputs.version }}" "${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: dist/installer/*
+          retention-days: 30
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*
+          generate_release_notes: true

@@ -1,0 +1,58 @@
+"""Build the desktop app with PyInstaller (run on the target OS: Windows or macOS).
+
+    python packaging/build.py            -> dist/CA Doc Sorter/ (Windows)  or  dist/CA Doc Sorter.app (macOS)
+
+Follows PaddleOCR's documented recipe (collect paddlex data + paddle binaries + copy the
+package metadata PaddleX checks at runtime) and adds Laya (MNN everywhere, MLX on Apple Silicon).
+"""
+from __future__ import annotations
+
+import importlib.metadata as md
+import importlib.util
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NAME = "CA Doc Sorter"
+SEP = ";" if sys.platform == "win32" else ":"
+
+
+def paddlex_metadata_deps() -> list:
+    import paddlex.utils.deps as deps
+
+    specs = getattr(deps, "BASE_DEP_SPECS", None) or getattr(deps, "DEP_SPECS", {})
+    have = {d.metadata["Name"] for d in md.distributions()}
+    return sorted(d for d in have if d in specs)
+
+
+def main() -> int:
+    icon = ROOT / "casorter" / "static" / ("icon.ico" if sys.platform == "win32" else "icon_1024.png")
+    cmd = [
+        sys.executable, "-m", "PyInstaller", str(ROOT / "casorter" / "__main__.py"),
+        "--name", NAME, "--noconfirm", "--clean", "--windowed",
+        "--icon", str(icon),
+        "--add-data", f"{ROOT / 'casorter' / 'static'}{SEP}casorter/static",
+        # PaddleOCR / PaddleX (official recipe)
+        "--collect-data", "paddlex", "--collect-binaries", "paddle",
+        "--collect-submodules", "paddleocr", "--collect-data", "paddleocr",
+        # Laya cross-platform runtime + tokenizer
+        "--collect-all", "laya_mnn", "--collect-all", "MNN", "--collect-binaries", "tokenizers",
+        # PDF / images / tray
+        "--collect-all", "pymupdf", "--hidden-import", "pystray._win32" if sys.platform == "win32" else "pystray._darwin",
+        "--copy-metadata", "paddleocr", "--copy-metadata", "paddlex", "--copy-metadata", "laya-mnn",
+    ]
+    if sys.platform == "darwin":
+        cmd += ["--osx-bundle-identifier", "in.cadocsorter.app"]
+        if platform.machine() == "arm64" and importlib.util.find_spec("laya_mlx"):
+            cmd += ["--collect-all", "laya_mlx", "--collect-all", "mlx", "--copy-metadata", "laya-mlx",
+                    "--copy-metadata", "mlx"]
+    for dep in paddlex_metadata_deps():
+        cmd += ["--copy-metadata", dep]
+    print("PyInstaller:", " ".join(f'"{c}"' if " " in c else c for c in cmd), flush=True)
+    return subprocess.call(cmd, cwd=ROOT)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
