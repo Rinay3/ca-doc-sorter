@@ -19,6 +19,19 @@ NAME = "CA Doc Sorter"
 SEP = ";" if sys.platform == "win32" else ":"
 
 
+def use_system_font() -> None:
+    """PaddleX 3.0 downloads a preview font on import from a server that refuses (403); importing
+    it here and during PyInstaller analysis must not hit the network."""
+    import os
+
+    for f in ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+              os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arial.ttf"),
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if os.path.isfile(f):
+            os.environ.setdefault("PADDLE_PDX_LOCAL_FONT_FILE_PATH", f)
+            return
+
+
 def paddlex_metadata_deps() -> list:
     import paddlex.utils.deps as deps
 
@@ -28,6 +41,7 @@ def paddlex_metadata_deps() -> list:
 
 
 def main() -> int:
+    use_system_font()  # environment is inherited by the PyInstaller subprocess
     icon = ROOT / "casorter" / "static" / ("icon.ico" if sys.platform == "win32" else "icon_1024.png")
     cmd = [
         sys.executable, "-m", "PyInstaller", str(ROOT / "casorter" / "__main__.py"),
