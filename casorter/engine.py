@@ -135,13 +135,16 @@ class OCREngine:
                     # oneDNN in Paddle 3.x can't run the current OCR models on CPU
                     # ("ConvertPirAttribute2RuntimeAttribute not support") - use the plain CPU path.
                     kwargs["enable_mkldnn"] = False
-                self._paddle = PaddleOCR(
-                    lang="en",
-                    use_doc_orientation_classify=True,  # fixes 90/180/270 phone scans
-                    use_doc_unwarping=False,
-                    use_textline_orientation=True,
-                    **kwargs,
-                )
+                opts = dict(lang="en", use_doc_orientation_classify=True,  # fixes 90/180/270 phone scans
+                            use_doc_unwarping=False, use_textline_orientation=True)
+                if str(getattr(paddleocr, "__version__", "")).startswith("3.0"):
+                    # PaddleOCR 3.0 (Intel Macs): only models published on Hugging Face - the others
+                    # come from a Baidu server that refuses downloads. PP-OCRv5 mobile reads English.
+                    opts.pop("lang")
+                    opts.update(text_detection_model_name="PP-OCRv5_mobile_det",
+                                text_recognition_model_name="PP-OCRv5_mobile_rec",
+                                use_textline_orientation=False)
+                self._paddle = PaddleOCR(**opts, **kwargs)
                 self._paddle_v3 = True
             else:
                 self._paddle = PaddleOCR(lang="en", use_angle_cls=True, show_log=False)
